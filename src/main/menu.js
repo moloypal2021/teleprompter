@@ -5,24 +5,27 @@ import { Menu } from 'electron'
 export function buildAppMenu(options) {
   const {
     alwaysOnTop,
-    onNewScript,
-    onDeleteScript,
+    onNewVideo,
+    onDeleteVideo,
     onStartPrompter,
     onToggleFocus,
-    onToggleAlwaysOnTop
+    onToggleAlwaysOnTop,
+    onSignOut
   } = options
 
   const template = [
     {
       label: '&File',
       submenu: [
-        { label: 'New Script', accelerator: 'CmdOrCtrl+N', click: onNewScript },
+        { label: 'New Video', accelerator: 'CmdOrCtrl+N', click: onNewVideo },
         {
-          label: 'Delete Script',
+          label: 'Delete Video',
           accelerator: 'CmdOrCtrl+Shift+D',
-          click: onDeleteScript
+          click: onDeleteVideo
         },
         { label: 'Start Prompter', accelerator: 'F5', click: onStartPrompter },
+        { type: 'separator' },
+        { label: 'Sign out', click: onSignOut },
         { type: 'separator' },
         { label: 'Exit', role: 'quit' }
       ]

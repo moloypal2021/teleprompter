@@ -1,8 +1,7 @@
-// Main process: window lifecycle, always-on-top state, menu and IPC wiring.
+// Main process: window lifecycle, always-on-top state, menu, vault and IPC wiring.
 import { app, BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { CHANNELS } from '../shared/channels.js'
-import * as db from './store.js'
 import {
   MIN_HEIGHT,
   MIN_WIDTH,
@@ -13,11 +12,16 @@ import {
 import { setupAlwaysOnTop } from './alwaysOnTop.js'
 import { registerIpc } from './ipc.js'
 import { buildAppMenu } from './menu.js'
+import { createVaultStore } from './vaultStore.js'
 
 const isDev = !app.isPackaged
+const AUTO_BACKUP_TICK_MS = 60000
 
 let mainWindow = null
 let alwaysOnTop = null
+let vaultStore = null
+let autoBackupTimer = 0
+let quitting = false
 // Extra outer size a frameless thickFrame window adds on Windows.
 let sizeCorrection = { width: 0, height: 0 }
 // The intended outer size of the normal (not maximized) window. Dragging uses
@@ -31,7 +35,8 @@ function sendToRenderer(channel, payload) {
 
 function setAlwaysOnTop(enabled) {
   const next = alwaysOnTop.set(enabled === true)
-  db.saveSettings({ alwaysOnTop: next })
+  const saved = vaultStore?.getWindowState() ?? {}
+  vaultStore?.saveWindowState({ ...saved, alwaysOnTop: next })
   refreshMenu()
   sendToRenderer(CHANNELS.ALWAYS_ON_TOP_CHANGED, next)
   return next
@@ -40,20 +45,21 @@ function setAlwaysOnTop(enabled) {
 function refreshMenu() {
   buildAppMenu({
     alwaysOnTop: alwaysOnTop ? alwaysOnTop.isEnabled() : false,
-    onNewScript: () => sendToRenderer(CHANNELS.MENU_COMMAND, 'new-script'),
-    onDeleteScript: () => sendToRenderer(CHANNELS.MENU_COMMAND, 'delete-script'),
+    onNewVideo: () => sendToRenderer(CHANNELS.MENU_COMMAND, 'new-video'),
+    onDeleteVideo: () => sendToRenderer(CHANNELS.MENU_COMMAND, 'delete-video'),
     onStartPrompter: () => sendToRenderer(CHANNELS.MENU_COMMAND, 'start-prompter'),
     onToggleFocus: () => sendToRenderer(CHANNELS.MENU_COMMAND, 'toggle-focus'),
-    onToggleAlwaysOnTop: (enabled) => setAlwaysOnTop(enabled)
+    onToggleAlwaysOnTop: (enabled) => setAlwaysOnTop(enabled),
+    onSignOut: () => sendToRenderer(CHANNELS.MENU_COMMAND, 'sign-out')
   })
 }
 
 function createWindow() {
-  const settings = db.getSettings()
-  const saved = resolveWindowState(db.getWindowState())
+  const savedState = vaultStore.getWindowState() ?? {}
+  const resolved = resolveWindowState(savedState)
 
   mainWindow = new BrowserWindow({
-    ...saved.bounds,
+    ...resolved.bounds,
     minWidth: MIN_WIDTH,
     minHeight: MIN_HEIGHT,
     show: false,
@@ -74,30 +80,29 @@ function createWindow() {
     }
   })
 
-  alwaysOnTop = setupAlwaysOnTop(mainWindow, settings.alwaysOnTop)
+  alwaysOnTop = setupAlwaysOnTop(mainWindow, savedState.alwaysOnTop === true)
 
   // A frameless window with thickFrame reports a slightly larger outer size
   // than it was created with. Apply the saved size once more and remember
   // the remaining difference, so the saved size does not grow on each launch
   // and the drag code can keep the window size fixed.
-  if (saved.positioned) {
-    mainWindow.setBounds(saved.bounds)
+  if (resolved.positioned) {
+    mainWindow.setBounds(resolved.bounds)
   } else {
-    // Keep the centered position Electron chose, but use the saved size.
     const created = mainWindow.getBounds()
     mainWindow.setBounds({
-      x: Math.round(created.x + (created.width - saved.bounds.width) / 2),
-      y: Math.round(created.y + (created.height - saved.bounds.height) / 2),
-      width: saved.bounds.width,
-      height: saved.bounds.height
+      x: Math.round(created.x + (created.width - resolved.bounds.width) / 2),
+      y: Math.round(created.y + (created.height - resolved.bounds.height) / 2),
+      width: resolved.bounds.width,
+      height: resolved.bounds.height
     })
   }
   sizeCorrection = { width: 0, height: 0 }
-  sizeCorrection = sizeCorrectionFor(mainWindow.getBounds(), saved.bounds)
-  windowSize = { width: saved.bounds.width, height: saved.bounds.height }
+  sizeCorrection = sizeCorrectionFor(mainWindow.getBounds(), resolved.bounds)
+  windowSize = { width: resolved.bounds.width, height: resolved.bounds.height }
 
   mainWindow.once('ready-to-show', () => {
-    if (saved.maximized) mainWindow.maximize()
+    if (resolved.maximized) mainWindow.maximize()
     mainWindow.show()
   })
 
@@ -120,9 +125,9 @@ function createWindow() {
 
   mainWindow.on('close', () => {
     const normalBounds = mainWindow.getNormalBounds()
-    db.saveWindowState(
-      toStoredWindowState(normalBounds, sizeCorrection, mainWindow.isMaximized())
-    )
+    const state = toStoredWindowState(normalBounds, sizeCorrection, mainWindow.isMaximized())
+    state.alwaysOnTop = alwaysOnTop ? alwaysOnTop.isEnabled() : false
+    vaultStore.saveWindowState(state)
   })
 
   // No remote content: block new windows and in-app navigation.
@@ -155,14 +160,47 @@ if (!hasSingleInstanceLock) {
   })
 
   app.whenReady().then(() => {
-    db.initStore()
+    vaultStore = createVaultStore({
+      userDataDir: app.getPath('userData'),
+      onLocked: () => {
+        sendToRenderer(CHANNELS.AUTH_LOCKED, true)
+      }
+    })
     createWindow()
     registerIpc({
+      vaultStore,
       setAlwaysOnTop,
       getAlwaysOnTop: () => alwaysOnTop.get(),
-      getWindowSize: () => ({ ...windowSize })
+      getWindowSize: () => ({ ...windowSize }),
+      sendToRenderer
     })
     refreshMenu()
+
+    // Automatic backup: only when auto backup is on, data changed since the
+    // last backup, and the backup passphrase is in memory for this session.
+    autoBackupTimer = setInterval(() => {
+      vaultStore.runAutoBackup().catch(() => {})
+    }, AUTO_BACKUP_TICK_MS)
+    if (typeof autoBackupTimer.unref === 'function') autoBackupTimer.unref()
+  })
+
+  // On quit: write one last backup when auto backup is on and data changed.
+  app.on('before-quit', (event) => {
+    if (quitting || !vaultStore) return
+    if (vaultStore.isUnlocked() && vaultStore.backupDue()) {
+      event.preventDefault()
+      quitting = true
+      vaultStore
+        .runAutoBackup()
+        .catch(() => {})
+        .finally(() => app.quit())
+    }
+  })
+
+  app.on('will-quit', () => {
+    if (autoBackupTimer) clearInterval(autoBackupTimer)
+    vaultStore?.stop()
+    vaultStore?.lock()
   })
 
   app.on('window-all-closed', () => {

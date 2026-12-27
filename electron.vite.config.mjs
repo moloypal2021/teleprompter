@@ -5,13 +5,7 @@ import { defineConfig } from 'electron-vite'
 //   preload  -> src/preload/index.js
 //   renderer -> src/renderer/index.html
 export default defineConfig({
-  main: {
-    build: {
-      // electron-store is ESM only. Bundle it into the CommonJS main output so
-      // the packaged app does not need node_modules at runtime.
-      externalizeDeps: { exclude: ['electron-store'] }
-    }
-  },
+  main: {},
   preload: {
     build: {
       // A sandboxed preload can only load Electron modules. Bundle everything else.

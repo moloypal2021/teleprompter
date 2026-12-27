@@ -37,45 +37,360 @@
         </div>
       </header>
 
-      <div class="workspace">
-        <aside id="sidebar" class="sidebar" aria-label="Scripts">
-          <div class="sidebar__actions">
-            <button id="btn-new-script" class="btn btn--primary" type="button" data-key="Ctrl+N" aria-keyshortcuts="Control+N" title="New script">New Script</button>
-            <button id="btn-start-prompter" class="btn" type="button" data-key="F5" aria-keyshortcuts="F5" title="Start the prompter">Start Prompter</button>
-            <button id="btn-delete-script" class="btn btn--danger" type="button" aria-keyshortcuts="Control+Shift+D" title="Delete the selected script">Delete</button>
+      <!-- Local account: create, lock, restore -->
+      <div id="auth-view" class="auth" hidden>
+        <div class="auth__card">
+          <div class="auth__brand">Teleprompter</div>
+
+          <form id="auth-create" class="auth__form" hidden novalidate>
+            <h1 class="auth__title">Create account</h1>
+            <p class="auth__hint">Local only. Your data is locked with this password on this PC.</p>
+            <label class="field">
+              <span class="field__label">Name</span>
+              <input id="create-name" class="input" type="text" maxlength="80" autocomplete="off" spellcheck="false" />
+            </label>
+            <label class="field">
+              <span class="field__label">Email</span>
+              <input id="create-email" class="input" type="email" autocomplete="off" spellcheck="false" />
+            </label>
+            <label class="field">
+              <span class="field__label">Password (min 8 characters)</span>
+              <input id="create-password" class="input" type="password" autocomplete="off" />
+            </label>
+            <label class="field">
+              <span class="field__label">Confirm password</span>
+              <input id="create-confirm" class="input" type="password" autocomplete="off" />
+            </label>
+            <p id="create-error" class="form-error" role="alert"></p>
+            <button class="btn btn--primary" type="submit">Create account</button>
+            <button id="create-restore-btn" class="btn btn--ghost" type="button">Restore from backup</button>
+          </form>
+
+          <form id="auth-lock" class="auth__form" hidden novalidate>
+            <h1 class="auth__title">Locked</h1>
+            <p class="auth__hint">Welcome back, <span id="lock-email" class="auth__email"></span></p>
+            <label class="field">
+              <span class="field__label">Password</span>
+              <input id="lock-password" class="input" type="password" autocomplete="off" />
+            </label>
+            <p id="lock-error" class="form-error" role="alert"></p>
+            <button class="btn btn--primary" type="submit">Unlock</button>
+            <button id="lock-restore-btn" class="btn btn--ghost" type="button">Restore from backup</button>
+          </form>
+
+          <form id="auth-restore" class="auth__form" hidden novalidate>
+            <h1 class="auth__title">Restore from backup</h1>
+            <p class="auth__hint">Choose a .tpbackup file and type its passphrase. Then set a new login password.</p>
+            <div class="row">
+              <button id="restore-file-btn" class="btn" type="button">Choose backup file</button>
+              <span id="restore-file-name" class="muted">No file chosen</span>
+            </div>
+            <label class="field">
+              <span class="field__label">Backup passphrase</span>
+              <input id="restore-passphrase" class="input" type="password" autocomplete="off" />
+            </label>
+            <button id="restore-open-btn" class="btn" type="button">Open backup</button>
+            <p id="restore-error" class="form-error" role="alert"></p>
+
+            <div id="restore-preview" class="restore-preview" hidden>
+              <p id="restore-preview-text" class="restore-preview__text"></p>
+              <label class="field">
+                <span class="field__label">Your name</span>
+                <input id="restore-name" class="input" type="text" maxlength="80" autocomplete="off" />
+              </label>
+              <label class="field">
+                <span class="field__label">Email</span>
+                <input id="restore-email" class="input" type="email" autocomplete="off" spellcheck="false" />
+              </label>
+              <label class="field">
+                <span class="field__label">New login password (min 8 characters)</span>
+                <input id="restore-new-password" class="input" type="password" autocomplete="off" />
+              </label>
+              <label class="field">
+                <span class="field__label">Confirm new password</span>
+                <input id="restore-confirm" class="input" type="password" autocomplete="off" />
+              </label>
+              <button id="restore-submit" class="btn btn--primary" type="button">Restore and open</button>
+            </div>
+            <button id="restore-cancel" class="btn btn--ghost" type="button">Back</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Main workspace -->
+      <div id="workspace" class="workspace" hidden>
+        <aside id="sidebar" class="sidebar nav" aria-label="Navigation">
+          <div class="nav__head">
+            <span class="nav__heading">Channels</span>
+            <button id="btn-add-channel" class="btn btn--icon" type="button" title="Add channel" aria-label="Add channel">+</button>
           </div>
-          <ul id="script-list" class="script-list"></ul>
-          <p id="script-list-empty" class="sidebar__empty" hidden>No scripts yet.</p>
+          <ul id="channel-list" class="script-list"></ul>
+          <p id="channel-list-empty" class="sidebar__empty" hidden>No channels yet.</p>
+          <nav class="nav__pages" aria-label="Pages">
+            <button id="nav-liked" class="nav__link" type="button">Liked Scripts</button>
+            <button id="nav-log" class="nav__link" type="button">Publish Log</button>
+            <button id="nav-settings" class="nav__link" type="button">Settings</button>
+          </nav>
+          <div class="nav__foot">
+            <span id="nav-user" class="nav__user"></span>
+            <button id="btn-sign-out" class="btn btn--ghost" type="button">Sign out</button>
+          </div>
         </aside>
 
         <main id="main" class="main">
-          <section id="editor-view" class="view editor" aria-label="Script editor">
-            <input
-              id="script-title"
-              class="editor__title"
-              type="text"
-              placeholder="Script title"
-              maxlength="200"
-              spellcheck="false"
-              autocomplete="off"
-              aria-label="Script title"
-            />
-            <div class="editor__body">
-              <textarea
-                id="script-body"
-                class="editor__textarea"
-                placeholder="Write your script here…"
-                spellcheck="false"
-                aria-label="Script text"
-              ></textarea>
-              <span id="save-status" class="editor__status" aria-live="polite"></span>
+          <section id="dashboard-view" class="page" aria-label="Channel videos" hidden></section>
+
+          <section id="video-view" class="page video-editor" aria-label="Video editor" hidden>
+            <div class="editor__top">
+              <button id="video-back" class="btn" type="button">Back</button>
+              <input id="video-title" class="editor__title" type="text" placeholder="Video title" maxlength="200" spellcheck="false" autocomplete="off" aria-label="Video title" />
+              <select id="video-status" class="select" aria-label="Status"></select>
+              <button id="btn-open-prompter" class="btn btn--primary" type="button">Open Prompter</button>
+              <button id="btn-delete-video" class="btn btn--danger" type="button">Delete</button>
+            </div>
+            <div class="editor__sub">
+              <span id="video-save-status" class="editor__save" aria-live="polite"></span>
+              <span id="video-channel-name" class="muted"></span>
+              <span id="video-publish-result" class="publish-result"></span>
+            </div>
+            <div class="tabs" role="tablist">
+              <button id="tab-script" class="tab is-active" type="button" role="tab">Reading Script</button>
+              <button id="tab-details" class="tab" type="button" role="tab">Details</button>
+              <button id="tab-ai" class="tab" type="button" role="tab">AI Draft</button>
+            </div>
+
+            <div id="panel-script" class="panel panel--script">
+              <textarea id="video-script" class="editor__textarea" placeholder="Write or generate the reading script here…" spellcheck="false" aria-label="Reading script"></textarea>
+              <p id="script-stats" class="muted script-stats"></p>
+            </div>
+
+            <div id="panel-details" class="panel panel--details" hidden>
+              <div class="form-grid">
+                <label class="field field--wide">
+                  <span class="field__label">YouTube title <span id="detail-title-count" class="counter">0 / 100</span></span>
+                  <input id="detail-title" class="input" type="text" maxlength="100" spellcheck="false" />
+                </label>
+                <label class="field field--wide">
+                  <span class="field__label">Description <span id="detail-description-count" class="counter">0 / 5000</span></span>
+                  <textarea id="detail-description" class="input input--area" rows="5" spellcheck="false"></textarea>
+                </label>
+                <label class="field field--wide">
+                  <span class="field__label">Tags (keywords, comma separated) <span id="detail-tags-count" class="counter">0 / 500</span></span>
+                  <input id="detail-tags" class="input" type="text" spellcheck="false" />
+                </label>
+                <label class="field">
+                  <span class="field__label">Hashtags (comma separated, without #)</span>
+                  <input id="detail-hashtags" class="input" type="text" spellcheck="false" />
+                </label>
+                <label class="field">
+                  <span class="field__label">Category</span>
+                  <select id="detail-category" class="select"></select>
+                </label>
+                <label class="field">
+                  <span class="field__label">Privacy</span>
+                  <select id="detail-privacy" class="select"></select>
+                </label>
+                <label class="field">
+                  <span class="field__label">Schedule publish time (for scheduled upload)</span>
+                  <input id="detail-publish-at" class="input" type="datetime-local" />
+                </label>
+                <label class="field">
+                  <span class="field__label">Language</span>
+                  <select id="detail-language" class="select"></select>
+                </label>
+                <label class="field">
+                  <span class="field__label">Playlist id (optional)</span>
+                  <input id="detail-playlist" class="input" type="text" spellcheck="false" />
+                </label>
+                <label class="check field--wide">
+                  <input id="detail-kids" type="checkbox" />
+                  <span>Made for kids</span>
+                </label>
+              </div>
+
+              <div class="media-grid">
+                <div class="card">
+                  <p class="card__title">Thumbnail</p>
+                  <div class="thumb-frame">
+                    <img id="thumb-img" alt="Thumbnail preview" hidden />
+                    <span id="thumb-empty" class="muted">No thumbnail</span>
+                  </div>
+                  <p id="thumb-info" class="muted small"></p>
+                  <p id="thumb-warning" class="warn small" hidden></p>
+                  <div class="row">
+                    <button id="btn-pick-thumb" class="btn" type="button">Choose JPG/PNG</button>
+                    <button id="btn-remove-thumb" class="btn" type="button">Remove</button>
+                  </div>
+                </div>
+                <div class="card">
+                  <p class="card__title">Recorded video file</p>
+                  <p id="video-file-info" class="muted small">No video file chosen.</p>
+                  <div class="row">
+                    <button id="btn-pick-file" class="btn" type="button">Choose video file</button>
+                  </div>
+                  <p class="card__title card__title--spaced">Upload to YouTube</p>
+                  <p id="upload-status" class="muted small"></p>
+                  <div id="upload-progress" class="progress" hidden>
+                    <div id="upload-progress-fill" class="progress__fill"></div>
+                  </div>
+                  <p id="upload-progress-text" class="muted small"></p>
+                  <div class="row">
+                    <button id="btn-upload-now" class="btn btn--primary" type="button">Upload now</button>
+                    <button id="btn-schedule-upload" class="btn" type="button">Schedule</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div id="panel-ai" class="panel panel--ai" hidden>
+              <div class="form-grid">
+                <label class="field">
+                  <span class="field__label">Provider</span>
+                  <select id="ai-provider" class="select"></select>
+                </label>
+                <label class="field field--wide">
+                  <span class="field__label">Idea or topic</span>
+                  <input id="ai-idea" class="input" type="text" placeholder="What should the script be about?" />
+                </label>
+                <label class="field field--wide">
+                  <span class="field__label">Extra instructions (optional)</span>
+                  <input id="ai-instructions" class="input" type="text" placeholder="Tone, length, points to include…" />
+                </label>
+              </div>
+              <div class="row">
+                <button id="btn-generate" class="btn btn--primary" type="button">Generate</button>
+                <button id="btn-cancel-ai" class="btn" type="button" hidden>Cancel</button>
+                <span id="ai-status" class="muted"></span>
+              </div>
+              <textarea id="ai-result" class="editor__textarea ai-result" placeholder="The generated draft shows here. You can edit it." spellcheck="false" aria-label="AI draft"></textarea>
+              <div class="row">
+                <button id="btn-regenerate" class="btn" type="button">Regenerate</button>
+                <button id="btn-use-script" class="btn btn--primary" type="button">Use as Reading Script</button>
+                <button id="btn-save-draft" class="btn" type="button">Save as Draft</button>
+                <button id="btn-favorite" class="btn" type="button">Favorite</button>
+              </div>
+              <p class="card__title card__title--spaced">Saved drafts</p>
+              <div id="draft-list" class="draft-list"></div>
             </div>
           </section>
 
-          <div id="empty-state" class="empty" hidden>
-            <p class="empty__title">No script selected</p>
-            <p class="empty__hint">Use “New Script” to write one.</p>
-          </div>
+          <section id="liked-view" class="page page--scroll" aria-label="Liked scripts" hidden>
+            <div class="page__head">
+              <h1 class="page__title">Liked Scripts</h1>
+              <input id="liked-search" class="input input--search" type="search" placeholder="Search liked scripts…" spellcheck="false" />
+            </div>
+            <div id="liked-list" class="cards"></div>
+            <p id="liked-empty" class="muted" hidden>No liked scripts yet. Use “Favorite” in the AI Draft panel.</p>
+          </section>
+
+          <section id="log-view" class="page page--scroll" aria-label="Publish log" hidden>
+            <div class="page__head">
+              <h1 class="page__title">Publish Log</h1>
+            </div>
+            <div id="log-list" class="log-list"></div>
+            <p id="log-empty" class="muted" hidden>No uploads yet.</p>
+          </section>
+
+          <section id="settings-view" class="page page--scroll" aria-label="Settings" hidden>
+            <div class="page__head">
+              <h1 class="page__title">Settings</h1>
+            </div>
+
+            <section class="settings-section">
+              <h2 class="settings-section__title">Account</h2>
+              <div class="settings-block">
+                <p class="card__title">Change password</p>
+                <p class="muted small">The vault is re-encrypted with the new password.</p>
+                <label class="field"><span class="field__label">Current password</span><input id="set-current-password" class="input" type="password" autocomplete="off" /></label>
+                <label class="field"><span class="field__label">New password (min 8 characters)</span><input id="set-new-password" class="input" type="password" autocomplete="off" /></label>
+                <label class="field"><span class="field__label">Confirm new password</span><input id="set-confirm-password" class="input" type="password" autocomplete="off" /></label>
+                <div class="row"><button id="btn-change-password" class="btn btn--primary" type="button">Change password</button><span id="account-status" class="muted"></span></div>
+              </div>
+              <div class="settings-block">
+                <p class="card__title">Auto-lock</p>
+                <div class="row">
+                  <label class="field field--inline"><span class="field__label">Lock after N minutes of inactivity (0 = off)</span><input id="set-autolock" class="input input--num" type="number" min="0" max="600" step="1" /></label>
+                  <button id="btn-save-autolock" class="btn" type="button">Save</button>
+                </div>
+              </div>
+              <div class="settings-block settings-block--danger">
+                <p class="card__title">Reset app data</p>
+                <p class="muted small">This deletes the account and all channels, videos, liked scripts and the publish log on this PC. A backup file is the only way back.</p>
+                <div class="row">
+                  <input id="reset-password" class="input input--num" type="password" placeholder="Current password" autocomplete="off" />
+                  <button id="btn-reset" class="btn btn--danger" type="button">Reset app data</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="settings-section">
+              <h2 class="settings-section__title">AI Providers</h2>
+              <div id="provider-list" class="cards"></div>
+              <p id="provider-empty" class="muted" hidden>No providers yet. Add a Gemini API, an OpenAI-compatible API, or a CLI agent.</p>
+              <div class="row"><button id="btn-add-provider" class="btn btn--primary" type="button">Add provider</button></div>
+            </section>
+
+            <section class="settings-section">
+              <h2 class="settings-section__title">YouTube</h2>
+              <div class="settings-block">
+                <label class="field"><span class="field__label">Google OAuth Client ID</span><input id="yt-client-id" class="input" type="text" spellcheck="false" autocomplete="off" /></label>
+                <label class="field"><span class="field__label">Google OAuth Client Secret <span id="yt-secret-hint" class="muted small"></span></span><input id="yt-client-secret" class="input" type="password" autocomplete="off" /></label>
+                <div class="row"><button id="btn-save-youtube" class="btn btn--primary" type="button">Save YouTube settings</button><span id="yt-status" class="muted"></span></div>
+              </div>
+              <div class="help">
+                <p class="card__title">How to set up</p>
+                <ol class="help__list">
+                  <li>Open Google Cloud Console and create (or pick) a project.</li>
+                  <li>Enable <strong>YouTube Data API v3</strong> in APIs &amp; Services → Library.</li>
+                  <li>Configure the OAuth consent screen and add the scope <code>https://www.googleapis.com/auth/youtube</code>.</li>
+                  <li>Publish the app (OAuth consent screen → Publishing status → In production). In testing mode, refresh tokens expire in 7 days.</li>
+                  <li>Create credentials → OAuth client ID → Application type <strong>Desktop app</strong>.</li>
+                  <li>Copy the Client ID and Client Secret here, then use “Connect Channel” on a channel.</li>
+                </ol>
+              </div>
+            </section>
+
+            <section class="settings-section">
+              <h2 class="settings-section__title">Backup</h2>
+              <div class="settings-block">
+                <p class="card__title">Backup folder</p>
+                <div class="row">
+                  <span id="backup-folder" class="path">No folder chosen</span>
+                  <button id="btn-choose-folder" class="btn" type="button">Choose backup folder</button>
+                  <button id="btn-test-folder" class="btn" type="button">Test folder</button>
+                </div>
+                <p id="backup-test-result" class="muted small"></p>
+              </div>
+              <div class="settings-block">
+                <p class="card__title">Backup now</p>
+                <p class="muted small">The passphrase is never stored. You type it each session. Minimum 8 characters.</p>
+                <div class="row">
+                  <input id="backup-passphrase" class="input input--num" type="password" placeholder="Backup passphrase (min 8)" autocomplete="off" />
+                  <button id="btn-backup-now" class="btn btn--primary" type="button">Backup now</button>
+                </div>
+                <p id="backup-now-result" class="muted small"></p>
+              </div>
+              <div class="settings-block">
+                <p class="card__title">Auto backup</p>
+                <div class="row">
+                  <label class="check"><input id="backup-auto" type="checkbox" /><span>Auto backup when data changed</span></label>
+                  <label class="field field--inline"><span class="field__label">Every (minutes)</span><input id="backup-interval" class="input input--num" type="number" min="1" max="1440" step="1" /></label>
+                  <button id="btn-save-auto" class="btn" type="button">Save auto backup</button>
+                </div>
+                <p class="muted small">Also backs up on app quit. The newest 10 backups are kept. Auto backup needs the passphrase you typed above (or in “Backup now”) in this session.</p>
+                <p id="backup-meta" class="muted small"></p>
+              </div>
+              <div class="settings-block">
+                <p class="card__title">Restore / Sync from folder</p>
+                <div class="row">
+                  <button id="btn-refresh-backups" class="btn" type="button">Refresh list</button>
+                  <button id="btn-sync-now" class="btn" type="button">Sync now</button>
+                </div>
+                <p class="muted small">Sync now opens the newest backup when it is newer than your last local change.</p>
+                <div id="backup-list" class="backup-list"></div>
+              </div>
+            </section>
+          </section>
 
           <section id="prompter-view" class="view prompter" aria-label="Prompter" hidden>
             <div id="prompter-toolbar" class="toolbar" role="toolbar" aria-label="Prompter controls">
@@ -138,6 +453,59 @@
           </div>
         </div>
       </div>
+
+      <div id="form-dialog" class="modal" role="dialog" aria-modal="true" aria-labelledby="form-title" hidden>
+        <form id="form-box" class="modal__box modal__box--form" novalidate>
+          <p id="form-title" class="modal__title"></p>
+          <p id="form-message" class="modal__message"></p>
+          <div id="form-fields" class="form-fields"></div>
+          <p id="form-error" class="form-error" role="alert"></p>
+          <div class="modal__actions">
+            <button id="form-cancel" class="btn" type="button">Cancel</button>
+            <button id="form-ok" class="btn btn--primary" type="submit">OK</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="restore-dialog" class="modal" role="dialog" aria-modal="true" aria-labelledby="restore-dialog-title" hidden>
+        <div class="modal__box">
+          <p id="restore-dialog-title" class="modal__title">Restore backup</p>
+          <p id="restore-dialog-text" class="modal__message"></p>
+          <div class="modal__actions modal__actions--wrap">
+            <button id="restore-dialog-cancel" class="btn" type="button">Cancel</button>
+            <button id="restore-dialog-merge" class="btn" type="button">Merge</button>
+            <button id="restore-dialog-replace" class="btn btn--danger-solid" type="button">Replace local data</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="provider-dialog" class="modal" role="dialog" aria-modal="true" aria-labelledby="provider-title" hidden>
+        <form id="provider-box" class="modal__box modal__box--form" novalidate>
+          <p id="provider-title" class="modal__title">AI provider</p>
+          <div class="form-fields">
+            <label class="field"><span class="field__label">Type</span>
+              <select id="prov-type" class="select">
+                <option value="gemini">Gemini API</option>
+                <option value="openai">OpenAI-compatible API</option>
+                <option value="cli">CLI agent</option>
+              </select>
+            </label>
+            <label class="field"><span class="field__label">Name</span><input id="prov-name" class="input" type="text" maxlength="80" /></label>
+            <label class="field" data-prov="api"><span class="field__label">Model</span><input id="prov-model" class="input" type="text" spellcheck="false" /></label>
+            <label class="field" data-prov="openai"><span class="field__label">Base URL</span><input id="prov-baseurl" class="input" type="text" spellcheck="false" placeholder="https://api.openai.com/v1" /></label>
+            <label class="field" data-prov="api"><span class="field__label">API key <span id="prov-key-hint" class="muted small"></span></span><input id="prov-key" class="input" type="password" autocomplete="off" /></label>
+            <label class="field" data-prov="cli"><span class="field__label">Command template ({prompt} placeholder)</span><input id="prov-command" class="input" type="text" spellcheck="false" placeholder="gemini -p {prompt}" /></label>
+            <label class="check"><input id="prov-default" type="checkbox" /><span>Use as default provider</span></label>
+          </div>
+          <p id="prov-error" class="form-error" role="alert"></p>
+          <div class="modal__actions">
+            <button id="prov-cancel" class="btn" type="button">Cancel</button>
+            <button id="prov-save" class="btn btn--primary" type="submit">Save</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
     </div>
 
     <div id="shortcut-tooltip" class="shortcut-tooltip" role="tooltip" hidden></div>
