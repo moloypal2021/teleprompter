@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ws://localhost:* ws://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Teleprompter</title>
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <div id="app" class="app">
+      <header id="titlebar" class="titlebar">
+        <div class="titlebar__title">Teleprompter</div>
+        <div class="titlebar__actions">
+          <label class="switch" data-key="Ctrl+T">
+            <input id="aot-toggle" type="checkbox" aria-label="Always on top" aria-keyshortcuts="Control+T" />
+            <span class="switch__track" aria-hidden="true"></span>
+            <span class="switch__label">Always on top</span>
+          </label>
+          <button id="btn-minimize" class="winbtn" type="button" aria-keyshortcuts="Control+M" title="Minimize" aria-label="Minimize">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8" /></svg>
+          </button>
+          <button id="btn-maximize" class="winbtn" type="button" aria-keyshortcuts="Control+Shift+M" title="Maximize" aria-label="Maximize">
+            <svg class="icon-maximize" viewBox="0 0 12 12" aria-hidden="true">
+              <rect x="2.5" y="2.5" width="7" height="7" rx="0.5" />
+            </svg>
+            <svg class="icon-restore" viewBox="0 0 12 12" aria-hidden="true">
+              <rect x="2" y="4" width="6" height="6" rx="0.5" />
+              <path d="M4 4V2h6v6H8" />
+            </svg>
+          </button>
+          <button id="btn-close" class="winbtn winbtn--close" type="button" aria-keyshortcuts="Alt+F4" title="Close" aria-label="Close">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" /></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <aside id="sidebar" class="sidebar" aria-label="Scripts">
+          <div class="sidebar__actions">
+            <button id="btn-new-script" class="btn btn--primary" type="button" data-key="Ctrl+N" aria-keyshortcuts="Control+N" title="New script">New Script</button>
+            <button id="btn-start-prompter" class="btn" type="button" data-key="F5" aria-keyshortcuts="F5" title="Start the prompter">Start Prompter</button>
+            <button id="btn-delete-script" class="btn btn--danger" type="button" aria-keyshortcuts="Control+Shift+D" title="Delete the selected script">Delete</button>
+          </div>
+          <ul id="script-list" class="script-list"></ul>
+          <p id="script-list-empty" class="sidebar__empty" hidden>No scripts yet.</p>
+        </aside>
+
+        <main id="main" class="main">
+          <section id="editor-view" class="view editor" aria-label="Script editor">
+            <input
+              id="script-title"
+              class="editor__title"
+              type="text"
+              placeholder="Script title"
+              maxlength="200"
+              spellcheck="false"
+              autocomplete="off"
+              aria-label="Script title"
+            />
+            <div class="editor__body">
+              <textarea
+                id="script-body"
+                class="editor__textarea"
+                placeholder="Write your script here…"
+                spellcheck="false"
+                aria-label="Script text"
+              ></textarea>
+              <span id="save-status" class="editor__status" aria-live="polite"></span>
+            </div>
+          </section>
+
+          <div id="empty-state" class="empty" hidden>
+            <p class="empty__title">No script selected</p>
+            <p class="empty__hint">Use “New Script” to write one.</p>
+          </div>
+
+          <section id="prompter-view" class="view prompter" aria-label="Prompter" hidden>
+            <div id="prompter-toolbar" class="toolbar" role="toolbar" aria-label="Prompter controls">
+              <button id="prompter-back" class="btn" type="button" data-key="Esc" aria-keyshortcuts="Escape" title="Back to editor">Back</button>
+              <button id="prompter-play" class="btn btn--primary toolbar__play" type="button" data-key="Space" aria-keyshortcuts="Space" title="Start scrolling">Play</button>
+              <button id="prompter-reset" class="btn" type="button" aria-keyshortcuts="R" title="Reset to start">Reset</button>
+
+              <span class="toolbar__divider" aria-hidden="true"></span>
+
+              <div class="control" role="group" aria-label="Scroll speed">
+                <span class="control__label">Speed</span>
+                <button class="btn btn--icon" type="button" data-action="speed-down" data-key="↓" aria-keyshortcuts="ArrowDown" aria-label="Slower" title="Slower">−</button>
+                <output id="speed-value" class="control__value">80 px/s</output>
+                <button class="btn btn--icon" type="button" data-action="speed-up" data-key="↑" aria-keyshortcuts="ArrowUp" aria-label="Faster" title="Faster">+</button>
+              </div>
+
+              <span class="toolbar__divider" aria-hidden="true"></span>
+
+              <div class="control" role="group" aria-label="Font size">
+                <span class="control__label">Font</span>
+                <button class="btn btn--icon" type="button" data-action="font-down" data-key="-" aria-keyshortcuts="-" aria-label="Smaller text" title="Smaller text">−</button>
+                <output id="font-value" class="control__value">72 px</output>
+                <button class="btn btn--icon" type="button" data-action="font-up" data-key="+" aria-keyshortcuts="+" aria-label="Larger text" title="Larger text">+</button>
+              </div>
+
+              <span class="toolbar__divider" aria-hidden="true"></span>
+
+              <div class="control" role="group" aria-label="Column width">
+                <span class="control__label">Width</span>
+                <button class="btn btn--icon" type="button" data-action="width-down" data-key="[" aria-keyshortcuts="[" aria-label="Narrower column" title="Narrower column">−</button>
+                <output id="width-value" class="control__value">80%</output>
+                <button class="btn btn--icon" type="button" data-action="width-up" data-key="]" aria-keyshortcuts="]" aria-label="Wider column" title="Wider column">+</button>
+              </div>
+
+              <span class="toolbar__spacer"></span>
+
+              <button id="prompter-focus" class="btn" type="button" data-key="F11" aria-keyshortcuts="F11" title="Focus mode">Focus</button>
+            </div>
+
+            <div id="stage" class="stage" tabindex="-1" title="Drag to move the window">
+              <div class="stage__inner">
+                <div id="stage-pad-top" class="stage__pad" aria-hidden="true"></div>
+                <div id="prompter-text" class="stage__text"></div>
+                <div id="stage-pad-bottom" class="stage__pad" aria-hidden="true"></div>
+              </div>
+            </div>
+
+            <div id="focus-hint" class="focus-hint" aria-hidden="true">Esc to exit focus mode</div>
+          </section>
+        </main>
+      </div>
+
+      <div id="confirm-dialog" class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message" hidden>
+        <div class="modal__box">
+          <p id="confirm-title" class="modal__title"></p>
+          <p id="confirm-message" class="modal__message"></p>
+          <div class="modal__actions">
+            <button id="confirm-cancel" class="btn" type="button" aria-keyshortcuts="Escape">Cancel</button>
+            <button id="confirm-delete" class="btn btn--danger-solid" type="button" aria-keyshortcuts="Enter">Delete</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="shortcut-tooltip" class="shortcut-tooltip" role="tooltip" hidden></div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
