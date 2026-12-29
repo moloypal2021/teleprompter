@@ -56,8 +56,6 @@ export const LANGUAGES = Object.freeze([
   ['id', 'Indonesian']
 ])
 
-export const PROVIDER_TYPES = Object.freeze(['gemini', 'openai', 'cli'])
-
 export function nowIso() {
   return new Date().toISOString()
 }
@@ -196,40 +194,12 @@ export function makeLogEntry(input = {}, now = nowIso()) {
   }
 }
 
-// -------------------------------------------------------------- providers
-
-export function makeProvider(input = {}, existing = null, now = nowIso()) {
-  const source = input && typeof input === 'object' ? input : {}
-  const type = PROVIDER_TYPES.includes(source.type) ? source.type : 'gemini'
-  const typedKey = typeof source.apiKey === 'string' ? source.apiKey.trim() : ''
-  const defaults =
-    type === 'gemini'
-      ? { model: 'gemini-2.5-flash', baseUrl: '', command: '' }
-      : type === 'openai'
-        ? { model: 'gpt-4o-mini', baseUrl: 'https://api.openai.com/v1', command: '' }
-        : { model: '', baseUrl: '', command: 'gemini -p {prompt}' }
-  return {
-    id: clean(source.id) || existing?.id || randomUUID(),
-    type,
-    name: clean(source.name, type === 'cli' ? 'CLI agent' : type === 'gemini' ? 'Gemini API' : 'OpenAI-compatible').slice(0, 80),
-    model: clean(source.model, defaults.model),
-    baseUrl: clean(source.baseUrl, defaults.baseUrl),
-    command: text(source.command, defaults.command).trim(),
-    // An empty key in an edit keeps the saved key. Keys never go back to the renderer.
-    apiKey: typedKey || existing?.apiKey || '',
-    createdAt: existing?.createdAt || now,
-    updatedAt: now
-  }
-}
-
 // --------------------------------------------------------------- settings
 
 export function defaultSettings() {
   return {
     prompter: { ...DEFAULT_SETTINGS },
     autoLockMinutes: 15,
-    aiProviders: [],
-    defaultProviderId: null,
     youtube: { clientId: '', clientSecret: '' },
     backup: { folder: '', autoBackup: false, intervalMinutes: 30, lastBackupAt: null }
   }
@@ -239,23 +209,12 @@ export function normalizeSettingsV2(raw) {
   const source = raw && typeof raw === 'object' ? raw : {}
   const backup = source.backup && typeof source.backup === 'object' ? source.backup : {}
   const youtube = source.youtube && typeof source.youtube === 'object' ? source.youtube : {}
-  const providers = Array.isArray(source.aiProviders)
-    ? source.aiProviders
-        .filter((item) => item && typeof item === 'object')
-        .map((item) => makeProvider(item, item))
-    : []
   const autoLock = Number(source.autoLockMinutes)
   const interval = Number(backup.intervalMinutes)
-  const ids = new Set(providers.map((provider) => provider.id))
   return {
     prompter: normalizeSettings(source.prompter),
     autoLockMinutes:
       Number.isFinite(autoLock) && autoLock >= 0 ? Math.min(600, Math.round(autoLock)) : 15,
-    aiProviders: providers,
-    defaultProviderId:
-      typeof source.defaultProviderId === 'string' && ids.has(source.defaultProviderId)
-        ? source.defaultProviderId
-        : providers[0]?.id ?? null,
     youtube: {
       clientId: text(youtube.clientId).trim(),
       clientSecret: text(youtube.clientSecret).trim()
@@ -326,21 +285,6 @@ export function applySettingsPatch(data, patch, now = nowIso()) {
     const value = Number(source.autoLockMinutes)
     if (Number.isFinite(value)) current.autoLockMinutes = Math.min(600, Math.max(0, Math.round(value)))
   }
-  if (Array.isArray(source.aiProviders)) {
-    const previous = new Map(current.aiProviders.map((provider) => [provider.id, provider]))
-    const next = source.aiProviders
-      .filter((item) => item && typeof item === 'object')
-      .map((item) => makeProvider(item, previous.get(item.id) ?? null, now))
-    const ids = new Set(next.map((provider) => provider.id))
-    current.aiProviders = next
-    if (!ids.has(current.defaultProviderId)) {
-      current.defaultProviderId = next[0]?.id ?? null
-    }
-  }
-  if (source.defaultProviderId !== undefined) {
-    const ids = new Set(current.aiProviders.map((provider) => provider.id))
-    current.defaultProviderId = ids.has(source.defaultProviderId) ? source.defaultProviderId : null
-  }
   if (source.youtube && typeof source.youtube === 'object') {
     if (typeof source.youtube.clientId === 'string') {
       current.youtube.clientId = source.youtube.clientId.trim()
@@ -396,16 +340,6 @@ export function sanitizeForRenderer(data) {
     settings: {
       prompter: { ...data.settings.prompter },
       autoLockMinutes: data.settings.autoLockMinutes,
-      defaultProviderId: data.settings.defaultProviderId,
-      aiProviders: data.settings.aiProviders.map((provider) => ({
-        id: provider.id,
-        type: provider.type,
-        name: provider.name,
-        model: provider.model,
-        baseUrl: provider.baseUrl,
-        command: provider.command,
-        hasApiKey: Boolean(provider.apiKey)
-      })),
       youtube: {
         clientId: data.settings.youtube.clientId,
         hasClientSecret: Boolean(data.settings.youtube.clientSecret)

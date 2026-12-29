@@ -13,6 +13,10 @@ export const CHANNELS = Object.freeze({
 
   DATA_GET: 'data:get',
   DATA_MUTATE: 'data:mutate',
+  DATA_EXPORT: 'data:export',
+  DATA_IMPORT: 'data:import',
+  DATA_IMPORT_APPLY: 'data:import-apply',
+  DATA_EXAMPLE: 'data:example',
 
   SETTINGS_GET: 'settings:get',
   SETTINGS_SET: 'settings:set',
@@ -23,10 +27,6 @@ export const CHANNELS = Object.freeze({
   FILES_PICK_BACKUP: 'files:pick-backup',
   FILES_READ_IMAGE: 'files:read-image',
   FILES_CHECK: 'files:check',
-
-  AI_GENERATE: 'ai:generate',
-  AI_CANCEL: 'ai:cancel',
-  AI_TEST: 'ai:test',
 
   YT_CONNECT: 'yt:connect',
   YT_DISCONNECT: 'yt:disconnect',
@@ -69,6 +69,10 @@ export const ALLOWED_INVOKE_CHANNELS = Object.freeze([
   CHANNELS.AUTH_ACTIVITY,
   CHANNELS.DATA_GET,
   CHANNELS.DATA_MUTATE,
+  CHANNELS.DATA_EXPORT,
+  CHANNELS.DATA_IMPORT,
+  CHANNELS.DATA_IMPORT_APPLY,
+  CHANNELS.DATA_EXAMPLE,
   CHANNELS.SETTINGS_GET,
   CHANNELS.SETTINGS_SET,
   CHANNELS.FILES_PICK_IMAGE,
@@ -77,9 +81,6 @@ export const ALLOWED_INVOKE_CHANNELS = Object.freeze([
   CHANNELS.FILES_PICK_BACKUP,
   CHANNELS.FILES_READ_IMAGE,
   CHANNELS.FILES_CHECK,
-  CHANNELS.AI_GENERATE,
-  CHANNELS.AI_CANCEL,
-  CHANNELS.AI_TEST,
   CHANNELS.YT_CONNECT,
   CHANNELS.YT_DISCONNECT,
   CHANNELS.YT_UPLOAD,

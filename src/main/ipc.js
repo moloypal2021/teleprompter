@@ -1,13 +1,13 @@
 // IPC handlers. Only channels on the allowlist can be registered.
 import { BrowserWindow, dialog, ipcMain, screen, shell } from 'electron'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, join, resolve, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { ALLOWED_INVOKE_CHANNELS, CHANNELS } from '../shared/channels.js'
-import { applySettingsPatch, makeChannel, makeLiked, makeLogEntry, makeVideo, mergeVaultData, previewOf, replaceWithBackup } from './model.js'
+import { applySettingsPatch, makeChannel, makeLiked, makeLogEntry, makeVideo, mergeVaultData, normalizeVaultData, previewOf, replaceWithBackup } from './model.js'
+import { buildExampleData } from './example.js'
 import { BACKUP_PATTERN, listBackups, openBackup, testFolderWritable } from './backup.js'
-import { buildSystemPrompt, buildUserPrompt, cancelGeneration, generateScript, testProvider } from './ai.js'
 import { addToPlaylist, oauthConnect, refreshAccessToken, setThumbnail, uploadVideo } from './youtube.js'
 
 const ALLOWED = new Set(ALLOWED_INVOKE_CHANNELS)
@@ -266,48 +266,6 @@ export function registerIpc({ vaultStore, setAlwaysOnTop, getAlwaysOnTop, getWin
       return { exists: false, size: 0 }
     }
   })
-
-  // ------------------------------------------------------------------- AI
-
-  function providerForTest(input) {
-    const source = input && typeof input === 'object' ? input : {}
-    const data = vaultStore.isUnlocked() ? vaultStore.getData() : null
-    const stored = data?.settings.aiProviders.find((item) => item.id === source.id)
-    const typedKey = typeof source.apiKey === 'string' ? source.apiKey.trim() : ''
-    return {
-      id: source.id,
-      type: source.type,
-      name: source.name,
-      model: source.model,
-      baseUrl: source.baseUrl,
-      command: source.command,
-      apiKey: typedKey || stored?.apiKey || ''
-    }
-  }
-
-  handle(CHANNELS.AI_GENERATE, async (_win, payload = {}) => {
-    const data = requireUnlocked()
-    const provider = data.settings.aiProviders.find((item) => item.id === payload.providerId)
-    if (!provider) throw new Error('Choose an AI provider first.')
-    const video = data.videos.find((item) => item.id === payload.videoId) ?? null
-    const channel = video ? data.channels.find((item) => item.id === video.channelId) ?? null : null
-    const requestId = typeof payload.requestId === 'string' ? payload.requestId : randomUUID()
-    const system = buildSystemPrompt(channel)
-    const user = buildUserPrompt({
-      video,
-      idea: payload.idea,
-      instructions: payload.instructions
-    })
-    try {
-      const text = await generateScript({ provider, system, user, requestId })
-      return { text }
-    } catch (error) {
-      throw new Error(errorText(error, 'The AI request failed.'))
-    }
-  })
-
-  handle(CHANNELS.AI_CANCEL, (_win, requestId) => cancelGeneration(requestId))
-  handle(CHANNELS.AI_TEST, (_win, provider) => testProvider(providerForTest(provider)))
 
   // -------------------------------------------------------------- YouTube
 
@@ -631,6 +589,88 @@ export function registerIpc({ vaultStore, setAlwaysOnTop, getAlwaysOnTop, getWin
       email: payload.email,
       password: payload.password
     })
+  })
+
+  // --------------------------------------------------- data import / export
+
+  const pendingDataPreviews = new Map()
+
+  function putDataPreview(payload) {
+    for (const [key, entry] of pendingDataPreviews) {
+      if (entry.expiresAt < Date.now()) pendingDataPreviews.delete(key)
+    }
+    const token = randomUUID()
+    pendingDataPreviews.set(token, { data: payload, expiresAt: Date.now() + PREVIEW_TTL_MS })
+    return { token, preview: previewOf(payload) }
+  }
+
+  function takeDataPreview(token) {
+    const entry = pendingDataPreviews.get(token)
+    pendingDataPreviews.delete(token)
+    if (!entry || entry.expiresAt < Date.now()) throw new Error('The data preview expired. Open the file again.')
+    return entry.data
+  }
+
+  handle(CHANNELS.DATA_EXPORT, async (win) => {
+    requireUnlocked()
+    const data = vaultStore.getSanitized()
+    const result = await dialog.showSaveDialog(win, {
+      title: 'Export data',
+      defaultPath: 'teleprompter-data.json',
+      filters: [{ name: 'JSON', extensions: ['json'] }]
+    })
+    if (result.canceled || !result.filePath) return { saved: false }
+    writeFileSync(result.filePath, JSON.stringify(data, null, 2), 'utf8')
+    return { saved: true, path: result.filePath }
+  })
+
+  handle(CHANNELS.DATA_EXAMPLE, async (win) => {
+    const example = buildExampleData()
+    const result = await dialog.showSaveDialog(win, {
+      title: 'Save example data file',
+      defaultPath: 'teleprompter-data-example.json',
+      filters: [{ name: 'JSON', extensions: ['json'] }]
+    })
+    if (result.canceled || !result.filePath) return { saved: false }
+    writeFileSync(result.filePath, JSON.stringify(example, null, 2), 'utf8')
+    return { saved: true, path: result.filePath }
+  })
+
+  handle(CHANNELS.DATA_IMPORT, async (win) => {
+    requireUnlocked()
+    const result = await dialog.showOpenDialog(win, {
+      title: 'Choose a data file',
+      properties: ['openFile'],
+      filters: [{ name: 'JSON', extensions: ['json'] }]
+    })
+    if (result.canceled || !result.filePaths[0]) return null
+    const path = result.filePaths[0]
+    let text
+    try {
+      text = readFileSync(path, 'utf8')
+    } catch {
+      throw new Error('The data file could not be read.')
+    }
+    let parsed
+    try {
+      parsed = JSON.parse(text)
+    } catch {
+      throw new Error('This is not a valid JSON file.')
+    }
+    const normalized = normalizeVaultData(parsed)
+    return putDataPreview(normalized)
+  })
+
+  handle(CHANNELS.DATA_IMPORT_APPLY, (_win, payload = {}) => {
+    const current = requireUnlocked()
+    const mode = payload.mode === 'merge' ? 'merge' : 'replace'
+    const remote = takeDataPreview(payload.token)
+    const now = new Date().toISOString()
+    const next =
+      mode === 'merge'
+        ? mergeVaultData(current, remote, now)
+        : replaceWithBackup(remote, now)
+    return vaultStore.setSanitized(next)
   })
 
   // ------------------------------------------------------- window controls

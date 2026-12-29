@@ -2,7 +2,7 @@
   "name": "teleprompter",
   "productName": "Teleprompter",
   "version": "2.0.0",
-  "description": "A Windows 11 desktop teleprompter with channels, AI scripts, YouTube upload and encrypted backups.",
+  "description": "A Windows 11 desktop teleprompter with channels, data import/export, YouTube upload and encrypted backups.",
   "author": "Teleprompter",
   "license": "MIT",
   "private": true,

@@ -52,11 +52,10 @@ async function partA(base) {
   const secretText = 'TOP_SECRET_SCRIPT_TEXT_123'
   data.videos.push(makeVideo(ch.id, { title: 'Secret Video', readingScript: secretText, details: { title: 'Secret Video' }, status: 'Script ready' }, now, ch))
   data.settings.youtube = { clientId: 'client-123', clientSecret: 'SUPER_SECRET_CLIENT' }
-  data.settings.aiProviders = [{ id: 'p1', type: 'gemini', name: 'Gemini', model: 'gemini-2.5-flash', baseUrl: '', command: '', apiKey: 'AIza_SECRET_KEY' }]
 
   const created = await createVault(data, 'login-password-1')
   const fileText = JSON.stringify(created.file)
-  check('vault file has no plaintext data', !fileText.includes(secretText) && !fileText.includes('SUPER_SECRET_CLIENT') && !fileText.includes('AIza_SECRET_KEY') && !fileText.includes('Channel One'))
+  check('vault file has no plaintext data', !fileText.includes(secretText) && !fileText.includes('SUPER_SECRET_CLIENT') && !fileText.includes('Channel One'))
   check('vault envelope has format fields', created.file.format === 'tpvault' && created.file.kdf === 'scrypt' && Boolean(created.file.salt) && Boolean(created.file.iv) && Boolean(created.file.tag))
   const opened = await openVault(created.file, 'login-password-1')
   check('vault opens with the right password', opened.data.videos.length === 1 && opened.data.videos[0].readingScript === secretText)
@@ -294,15 +293,20 @@ async function launchApp(userDataDir) {
   return { child, cdp, main, logs, problems, exitPromise, socketClosed }
 }
 
-async function stubDialogs(app, paths) {
+async function stubDialogs(app, paths, savePaths = []) {
   if (!app.main) throw new Error('Main inspector is not connected')
   await app.main.send('Runtime.evaluate', {
     expression: `(() => {
       const { dialog } = process.mainModule.require('electron')
       globalThis.__dialogPaths = ${JSON.stringify(paths)}
+      globalThis.__savePaths = ${JSON.stringify(savePaths)}
       dialog.showOpenDialog = async () => {
         const path = globalThis.__dialogPaths.shift()
         return path ? { canceled: false, filePaths: [path] } : { canceled: true, filePaths: [] }
+      }
+      dialog.showSaveDialog = async () => {
+        const path = (globalThis.__savePaths || []).shift()
+        return path ? { canceled: false, filePath: path } : { canceled: true, filePath: '' }
       }
       dialog.showMessageBox = async () => ({ response: 0 })
       return true
@@ -449,45 +453,30 @@ async function partB(base) {
     await waitFor(() => app.cdp.eval(`__t.visible('#video-view')`), { label: 'back to editor' })
     check('prompter Back returns to the editor', true)
 
-    section('B3. AI provider (CLI) and AI Draft panel')
+    section('B3. Data import / export')
+    const dataFile = join(base, 'import-data.json')
+    writeFileSync(dataFile, JSON.stringify({ channels: [{ name: 'Imported Channel' }], videos: [] }))
     await app.cdp.eval(`document.querySelector('#nav-settings').click()`)
     await waitFor(() => app.cdp.eval(`__t.visible('#settings-view')`), { label: 'settings view' })
-    await app.cdp.eval(`document.querySelector('#btn-add-provider').click()`)
-    await waitFor(() => app.cdp.eval(`__t.visible('#provider-dialog')`), { label: 'provider dialog' })
-    const cliCommand = `node -e "console.log('SCRIPT_OK')" {prompt}`
-    await app.cdp.eval(`__t.set('#prov-type', 'cli'); __t.set('#prov-name', 'Local CLI'); __t.set('#prov-command', ${JSON.stringify(cliCommand)}); document.querySelector('#prov-save').click()`)
-    await waitFor(() => app.cdp.eval(`!__t.q('#provider-dialog') || document.querySelector('#provider-dialog').hidden`), { label: 'provider saved' })
-    await waitFor(() => app.cdp.eval(`document.querySelector('#provider-list').textContent.includes('Local CLI')`), { label: 'provider row' })
-    check('CLI provider can be added', true)
+    await stubDialogs(app, [dataFile])
+    await app.cdp.eval(`document.querySelector('#btn-data-import').click()`)
+    await waitFor(() => app.cdp.eval(`__t.visible('#restore-dialog')`), { label: 'data restore dialog' })
+    await app.cdp.eval(`document.querySelector('#restore-dialog-merge').click()`)
+    await waitFor(() => app.cdp.eval(`!__t.visible('#restore-dialog')`), { label: 'data imported' })
+    const importedChannels = await app.cdp.eval(`(async () => (await window.api.data.get()).channels.map(c => c.name))()`)
+    check('data import adds the imported channel', importedChannels.includes('Imported Channel'), importedChannels.join(','))
 
-    await app.cdp.eval(`[...document.querySelectorAll('#channel-list .script-item')].find(b => b.querySelector('.script-item__title').textContent === 'Second Channel').click()`)
-    await waitFor(() => app.cdp.eval(`document.querySelectorAll('#channel-list .script-item.is-selected .script-item__title')[0]?.textContent === 'Second Channel'`), { label: 'select channel' })
-    await app.cdp.eval(`__t.clickText('.video-card button', 'Open')`)
-    await waitFor(() => app.cdp.eval(`__t.visible('#video-view')`), { label: 'open video' })
-    await app.cdp.eval(`document.querySelector('#tab-ai').click(); __t.set('#ai-idea', 'test idea'); document.querySelector('#btn-generate').click()`)
-    await waitFor(() => app.cdp.eval(`document.querySelector('#ai-result').value === 'SCRIPT_OK'`), { label: 'AI result', timeout: 20000 })
-    check('AI generate returns the CLI output', true)
-    await app.cdp.eval(`document.querySelector('#btn-save-draft').click()`)
-    await waitFor(() => app.cdp.eval(`document.querySelector('#draft-list').textContent.includes('SCRIPT_OK')`), { label: 'draft list' })
-    check('Save as Draft adds a draft', true)
-    await app.cdp.eval(`document.querySelector('#btn-favorite').click()`)
-    await waitFor(() => app.cdp.eval(`__t.visible('#form-dialog')`), { label: 'favorite form' })
-    await app.cdp.eval(`__t.set('#form-fields input[name=title]', 'Liked One'); document.querySelector('#form-ok').click()`)
-    await waitFor(() => app.cdp.eval(`!document.querySelector('#toast').hidden && document.querySelector('#toast').textContent.includes('Liked')`), { label: 'favorite toast' })
-    check('Favorite saves to Liked Scripts', true)
-    await app.cdp.eval(`document.querySelector('#btn-use-script').click()`)
-    await waitFor(() => app.cdp.eval(`__t.visible('#confirm-dialog')`), { label: 'confirm use draft' })
-    await app.cdp.eval(`document.querySelector('#confirm-delete').click()`)
-    await waitFor(() => app.cdp.eval(`__t.visible('#panel-script') && document.querySelector('#video-script').value === 'SCRIPT_OK'`), { label: 'script replaced' })
-    await waitFor(() => app.cdp.eval(`document.querySelector('#video-save-status').textContent === 'Saved'`), { label: 'script saved', timeout: 6000 })
-    check('Use as Reading Script replaces the script after confirm', true)
+    const exampleFile = join(base, 'example-out.json')
+    await stubDialogs(app, [], [exampleFile])
+    await app.cdp.eval(`document.querySelector('#btn-data-example').click()`)
+    await waitFor(() => app.cdp.eval(`document.querySelector('#data-status').textContent.includes('Example saved')`), { label: 'example saved' })
+    check('example file is written', existsSync(exampleFile))
 
-    await app.cdp.eval(`document.querySelector('#nav-liked').click()`)
-    await waitFor(() => app.cdp.eval(`__t.visible('#liked-view') && document.querySelector('#liked-list').textContent.includes('Liked One')`), { label: 'liked view' })
-    check('Liked Scripts page lists the favorite', true)
-    await app.cdp.eval(`__t.clickText('#liked-list button', 'New video from script')`)
-    await waitFor(() => app.cdp.eval(`__t.visible('#video-view') && document.querySelector('#video-script').value === 'SCRIPT_OK' && document.querySelector('#video-title').value === 'Liked One'`), { label: 'video from liked' })
-    check('New video from script opens a video with the script', true)
+    const exportFile = join(base, 'export-out.json')
+    await stubDialogs(app, [], [exportFile])
+    await app.cdp.eval(`document.querySelector('#btn-data-export').click()`)
+    await waitFor(() => app.cdp.eval(`document.querySelector('#data-status').textContent.includes('Exported')`), { label: 'data exported' })
+    check('export file is written', existsSync(exportFile))
 
     section('B4. Backup, merge and replace')
     await app.cdp.eval(`document.querySelector('#nav-settings').click()`)
@@ -503,13 +492,13 @@ async function partB(base) {
     check('Backup now writes teleprompter-YYYYMMDD-HHmmss.tpbackup', backupFiles.length === 1, backupFiles.join(','))
     backupFile = join(backupFolder, backupFiles[0])
     const backupContent = readFileSync(backupFile, 'utf8')
-    check('backup file is encrypted (no plaintext)', !backupContent.includes('SCRIPT_OK') && !backupContent.includes('Second Channel') && !backupContent.includes('Liked One'))
+    check('backup file is encrypted (no plaintext)', !backupContent.includes('Second Channel') && !backupContent.includes('My Video'))
 
     // Change data after the backup: rename the "Liked One" video to "Local Newer".
     await app.cdp.eval(`[...document.querySelectorAll('#channel-list .script-item')].find(b => b.querySelector('.script-item__title').textContent === 'Second Channel').click()`)
-    await waitFor(() => app.cdp.eval(`document.querySelectorAll('.video-card').length >= 2`), { label: 'video cards' })
-    await app.cdp.eval(`[...document.querySelectorAll('.video-card')].find(c => c.querySelector('.video-card__title').textContent === 'Liked One').querySelector('button').click()`)
-    await waitFor(() => app.cdp.eval(`__t.visible('#video-view') && document.querySelector('#video-title').value === 'Liked One'`), { label: 'open liked video' })
+    await waitFor(() => app.cdp.eval(`document.querySelectorAll('.video-card').length >= 1`), { label: 'video cards' })
+    await app.cdp.eval(`[...document.querySelectorAll('.video-card')].find(c => c.querySelector('.video-card__title').textContent === 'My Video').querySelector('button').click()`)
+    await waitFor(() => app.cdp.eval(`__t.visible('#video-view') && document.querySelector('#video-title').value === 'My Video'`), { label: 'open liked video' })
     await app.cdp.eval(`__t.set('#video-title', 'Local Newer')`)
     await waitFor(() => app.cdp.eval(`document.querySelector('#video-save-status').textContent === 'Saved'`), { label: 'rename saved', timeout: 6000 })
 
@@ -540,7 +529,7 @@ async function partB(base) {
     check('merge is safe to run again (idempotent)', JSON.stringify(afterMerge) === JSON.stringify(afterMerge2))
     await restoreFromFolder('replace')
     const afterReplace = await titles()
-    check('replace restores the backup data', afterReplace.includes('Liked One') && !afterReplace.includes('Local Newer'), afterReplace.join(','))
+    check('replace restores the backup data', afterReplace.includes('My Video') && !afterReplace.includes('Local Newer'), afterReplace.join(','))
 
     section('B5. Sign out, wrong password, unlock, auto backup')
     await app.cdp.eval(`document.querySelector('#btn-backup-now') ? true : true`)
@@ -603,7 +592,7 @@ async function partB(base) {
     await waitFor(() => app2.cdp.eval(`__t.visible('#workspace')`), { label: 'workspace after restore', timeout: 10000 })
     const restoredChannels = await app2.cdp.eval(`(async () => (await window.api.data.get()).channels.map(c => c.name))()`)
     const restoredVideos = await app2.cdp.eval(`(async () => (await window.api.data.get()).videos.length)()`)
-    check('restored data opens on a fresh profile', restoredChannels.includes('Second Channel') && restoredVideos === 3, `${restoredChannels.join(',')} videos=${restoredVideos}`)
+    check('restored data opens on a fresh profile', restoredChannels.includes('Second Channel') && restoredVideos === 2, `${restoredChannels.join(',')} videos=${restoredVideos}`)
     check('restored profile has no renderer errors', app2.problems.length === 0, app2.problems.slice(0, 3).join(' || '))
   } finally {
     await closeApp(app2)

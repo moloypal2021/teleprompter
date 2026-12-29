@@ -61,26 +61,23 @@ the MSI installs and the app starts (see Troubleshooting).
     category, privacy, schedule time, made-for-kids, language, playlist id, live counters,
     thumbnail (JPG/PNG, 16:9 preview, warns if not 1280×720 or over 2 MB, remove button),
     recorded video file, status dropdown, Upload now / Schedule.
-  - **AI Draft** — idea, extra instructions, provider, Generate / Cancel, editable result,
-    Regenerate, Use as Reading Script (after confirm), Save as Draft, Favorite.
+  - **Reading Script** and **Details** tabs. Scripts can be typed or imported from a
+    data file (see Data import / export).
 - **Open Prompter** shows `readingScript` only in the existing prompter: black stage,
   rAF auto-scroll 10–400 px/s, font 24–160 px, column width 40–100 %, wheel pause with
   0.4 s resume, Replay at the end, focus mode (F11 / Esc), always on top (Ctrl+T), drag to
   move, saved window size. Prompter settings are saved in the vault.
 
-### AI providers
+### Data import / export
 
-Settings → AI Providers: add, edit, delete, test, and mark one as default.
+Settings → Data import / export:
 
-- **Gemini API** — model name + API key (`generativelanguage.googleapis.com`, REST).
-- **OpenAI-compatible** — base URL + model + API key (OpenAI, OpenRouter, Groq, local Ollama).
-- **CLI agent** — command template with `{prompt}` (for example `gemini -p {prompt}`,
-  `opencode run {prompt}`, `claude -p {prompt}`). Runs in the background with `spawn`,
-  timeout 180 s, captures stdout, shows stderr on failure, can be cancelled.
-
-The hidden system prompt includes the channel's AI style prompt, language, tone, target
-length, hook and call-to-action rules, and asks for a spoken-style reading script.
-API keys and OAuth tokens never go to the renderer in plain text and are never logged.
+- **Download example file** writes `teleprompter-data-example.json`, a self-describing
+  template. Give it to any AI model (for example Freebuff AI) and ask it to fill in
+  channels, videos, reading scripts and details. Then use **Import data** to load the
+  result (Replace or Merge).
+- **Export data** writes the current data as JSON.
+- **Import data** opens a JSON file, shows a preview, then offers Replace or Merge.
 
 **Liked Scripts** lists favorites with search, "Use in current video", "New video from
 script" and delete.
@@ -196,8 +193,8 @@ Prompter, Back, Play/Replay, Speed, Font, Width, Focus, Always on top.
 
 ```
 src/main/       window, menu, always-on-top, IPC, vault crypto, data model, backup,
-                AI providers, YouTube OAuth/upload, migration
-src/preload/    contextBridge API (auth, data, files, ai, youtube, backup, window)
+                data import/export, YouTube OAuth/upload, migration
+src/preload/    contextBridge API (auth, data, files, youtube, backup, window)
 src/renderer/   index.html, styles.css and modules (auth, editor, settings, prompter, ...)
 src/shared/     IPC channel names and prompter settings defaults/limits
 scripts/        Electron repair, icon generator and v2 smoke check

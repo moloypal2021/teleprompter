@@ -12,25 +12,10 @@ export function createSettings({ api, form, restoreChoose, toast, onChange, getD
     saveAutolock: byId('btn-save-autolock'),
     resetPassword: byId('reset-password'),
     reset: byId('btn-reset'),
-    providerList: byId('provider-list'),
-    providerEmpty: byId('provider-empty'),
-    addProvider: byId('btn-add-provider'),
-    domain: {
-      dialog: byId('provider-dialog'),
-      box: byId('provider-box'),
-      title: byId('provider-title'),
-      type: byId('prov-type'),
-      name: byId('prov-name'),
-      model: byId('prov-model'),
-      baseUrl: byId('prov-baseurl'),
-      key: byId('prov-key'),
-      keyHint: byId('prov-key-hint'),
-      command: byId('prov-command'),
-      isDefault: byId('prov-default'),
-      error: byId('prov-error'),
-      save: byId('prov-save'),
-      cancel: byId('prov-cancel')
-    },
+    dataExport: byId('btn-data-export'),
+    dataImport: byId('btn-data-import'),
+    dataExample: byId('btn-data-example'),
+    dataStatus: byId('data-status'),
     ytClientId: byId('yt-client-id'),
     ytClientSecret: byId('yt-client-secret'),
     ytSecretHint: byId('yt-secret-hint'),
@@ -53,20 +38,10 @@ export function createSettings({ api, form, restoreChoose, toast, onChange, getD
   }
 
   let data = null
-  let editingProvider = null
   let backups = []
   let passphraseInMemory = false
 
   // ----------------------------------------------------------- rendering
-
-  function providerTypeVisibility() {
-    const type = els.domain.type.value
-    for (const node of els.domain.dialog.querySelectorAll('[data-prov]')) {
-      const kinds = node.dataset.prov.split(',')
-      node.hidden = !kinds.includes(type)
-    }
-    els.domain.keyHint.textContent = editingProvider?.hasApiKey ? '(saved — leave empty to keep it)' : ''
-  }
 
   function render() {
     data = getData()
@@ -90,76 +65,7 @@ export function createSettings({ api, form, restoreChoose, toast, onChange, getD
       ` · Auto backup: ${settings.backup.autoBackup ? `every ${settings.backup.intervalMinutes} min` : 'off'}` +
       (passphraseInMemory || els.backupPassphrase.value ? ' · passphrase ready this session' : ' · passphrase not set this session')
 
-    renderProviders()
-    renderBackups()
-  }
-
-  function renderProviders() {
-    const providers = data?.settings.aiProviders ?? []
-    const defaultId = data?.settings.defaultProviderId
-    els.providerList.replaceChildren()
-    els.providerEmpty.hidden = providers.length > 0
-    for (const provider of providers) {
-      const row = el('div', 'provider')
-      const info = el('div', 'provider__info')
-      const name = el('p', 'provider__name', provider.name)
-      if (provider.id === defaultId) name.append(el('span', 'badge badge--accent', 'Default'))
-      const meta = el(
-        'p',
-        'muted small',
-        provider.type === 'cli'
-          ? `CLI · ${provider.command}`
-          : provider.type === 'gemini'
-            ? `Gemini API · ${provider.model} · key ${provider.hasApiKey ? 'saved' : 'missing'}`
-            : `OpenAI-compatible · ${provider.model} · ${provider.baseUrl} · key ${provider.hasApiKey ? 'saved' : 'none'}`
-      )
-      info.append(name, meta)
-      const actions = el('div', 'row')
-      const testStatus = el('span', 'muted small')
-      const testButton = el('button', 'btn btn--small', 'Test')
-      testButton.type = 'button'
-      testButton.addEventListener('click', () => {
-        void (async () => {
-          testStatus.textContent = 'Testing…'
-          try {
-            const result = await api.ai.test(provider)
-            testStatus.textContent = result.ok ? 'OK' : result.message
-            testStatus.classList.toggle('is-error', !result.ok)
-            if (result.ok) toast(`${provider.name}: ${result.message}`)
-          } catch (error) {
-            testStatus.textContent = errorMessage(error)
-          }
-        })()
-      })
-      const defaultButton = el('button', 'btn btn--small', provider.id === defaultId ? 'Is default' : 'Make default')
-      defaultButton.type = 'button'
-      defaultButton.disabled = provider.id === defaultId
-      defaultButton.addEventListener('click', () => {
-        void updateSettings({ defaultProviderId: provider.id })
-      })
-      const editButton = el('button', 'btn btn--small', 'Edit')
-      editButton.type = 'button'
-      editButton.addEventListener('click', () => openProvider(provider))
-      const deleteButton = el('button', 'btn btn--small btn--danger', 'Delete')
-      deleteButton.type = 'button'
-      deleteButton.addEventListener('click', () => {
-        void (async () => {
-          const ok = await form({
-            title: 'Delete provider?',
-            message: `“${provider.name}” will be removed, including its saved API key.`,
-            confirmLabel: 'Delete',
-            danger: true
-          })
-          if (!ok) return
-          await updateSettings({
-            aiProviders: providers.filter((item) => item.id !== provider.id)
-          })
-        })()
-      })
-      actions.append(testButton, defaultButton, editButton, deleteButton, testStatus)
-      row.append(info, actions)
-      els.providerList.append(row)
-    }
+        renderBackups()
   }
 
   function renderBackups() {
@@ -261,82 +167,6 @@ export function createSettings({ api, form, restoreChoose, toast, onChange, getD
       }
     })()
   })
-
-  // ---------------------------------------------------------- providers
-
-  function openProvider(provider) {
-    editingProvider = provider ? { ...provider } : null
-    const d = els.domain
-    d.error.textContent = ''
-    d.type.value = provider?.type ?? 'gemini'
-    d.name.value = provider?.name ?? ''
-    d.model.value = provider?.model ?? ''
-    d.baseUrl.value = provider?.baseUrl ?? ''
-    d.key.value = ''
-    d.command.value = provider?.command ?? ''
-    d.isDefault.checked = provider ? provider.id === data.settings.defaultProviderId : !(data.settings.aiProviders?.length)
-    providerTypeVisibility()
-    d.dialog.hidden = false
-    d.name.focus()
-  }
-
-  function closeProvider() {
-    editingProvider = null
-    els.domain.dialog.hidden = true
-  }
-
-  els.domain.type.addEventListener('change', providerTypeVisibility)
-  els.domain.cancel.addEventListener('click', closeProvider)
-  els.domain.dialog.addEventListener('mousedown', (event) => {
-    if (event.target === els.domain.dialog) closeProvider()
-  })
-  els.domain.dialog.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      closeProvider()
-    }
-  })
-
-  els.domain.box.addEventListener('submit', (event) => {
-    event.preventDefault()
-    void (async () => {
-      const d = els.domain
-      const type = d.type.value
-      const name = d.name.value.trim()
-      if (!name) return (d.error.textContent = 'Enter a name.')
-      if (type === 'cli') {
-        if (!d.command.value.includes('{prompt}')) return (d.error.textContent = 'The command must contain {prompt}.')
-      } else {
-        if (!d.model.value.trim()) return (d.error.textContent = 'Enter the model name.')
-        if (type === 'openai' && !d.baseUrl.value.trim()) return (d.error.textContent = 'Enter the base URL.')
-        if (type === 'gemini' && !d.key.value.trim() && !editingProvider?.hasApiKey) {
-          return (d.error.textContent = 'Enter the Gemini API key.')
-        }
-      }
-      const id = editingProvider?.id ?? crypto.randomUUID()
-      const next = {
-        id,
-        type,
-        name,
-        model: d.model.value.trim(),
-        baseUrl: d.baseUrl.value.trim(),
-        command: d.command.value.trim(),
-        // An empty key keeps the saved key on the main process side.
-        apiKey: d.key.value.trim()
-      }
-      const providers = [...(data.settings.aiProviders ?? [])]
-      const index = providers.findIndex((item) => item.id === id)
-      if (index === -1) providers.push(next)
-      else providers[index] = next
-      const patch = { aiProviders: providers }
-      if (d.isDefault.checked) patch.defaultProviderId = id
-      const updated = await updateSettings(patch)
-      if (updated) closeProvider()
-      else d.error.textContent = 'Could not save the provider.'
-    })()
-  })
-
-  els.addProvider.addEventListener('click', () => openProvider(null))
 
   // ----------------------------------------------------------- YouTube
 
@@ -483,6 +313,63 @@ export function createSettings({ api, form, restoreChoose, toast, onChange, getD
   }
 
   els.refreshBackups.addEventListener('click', () => void refreshBackups())
+
+  // ----------------------------------------------------------- data import/export
+
+  els.dataExport.addEventListener('click', () => {
+    void (async () => {
+      els.dataStatus.textContent = 'Exporting…'
+      try {
+        const result = await api.data.export()
+        els.dataStatus.textContent = result?.saved ? `Exported: ${result.path}` : 'Export cancelled.'
+        if (result?.saved) toast('Data exported.')
+      } catch (error) {
+        els.dataStatus.textContent = errorMessage(error)
+      }
+    })()
+  })
+
+  els.dataExample.addEventListener('click', () => {
+    void (async () => {
+      els.dataStatus.textContent = 'Saving example…'
+      try {
+        const result = await api.data.example()
+        els.dataStatus.textContent = result?.saved ? `Example saved: ${result.path}` : 'Cancelled.'
+        if (result?.saved) toast('Example file saved.')
+      } catch (error) {
+        els.dataStatus.textContent = errorMessage(error)
+      }
+    })()
+  })
+
+  els.dataImport.addEventListener('click', () => {
+    void (async () => {
+      els.dataStatus.textContent = ''
+      try {
+        const result = await api.data.import()
+        if (!result) {
+          els.dataStatus.textContent = 'Import cancelled.'
+          return
+        }
+        const preview = result.preview
+        const message =
+          `Data file created ${preview.createdAt ? formatDateTime(preview.createdAt) : 'unknown date'}.\n` +
+          `Channels: ${preview.channelCount} (${preview.channels.join(', ') || 'none'}). ` +
+          `Videos: ${preview.videos}. Liked scripts: ${preview.likedScripts}.\n\n` +
+          'Replace local data: the file becomes your data.\n' +
+          'Merge: adds missing records and keeps the newer copy of each record.'
+        const choice = await restoreChoose(message)
+        if (!choice) return
+        const next = await api.data.importApply(result.token, choice)
+        onChange(next)
+        toast(choice === 'merge' ? 'Data merged.' : 'Data imported.')
+        els.dataStatus.textContent = choice === 'merge' ? 'Merged.' : 'Imported.'
+      } catch (error) {
+        els.dataStatus.textContent = errorMessage(error, 'Import failed.')
+        toast(errorMessage(error, 'Import failed.'))
+      }
+    })()
+  })
 
   els.syncNow.addEventListener('click', () => {
     void (async () => {

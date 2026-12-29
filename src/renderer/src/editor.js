@@ -31,13 +31,11 @@ export function createEditor({ api, confirm, form, toast, onChange, onBack, onOp
     publishResult: byId('video-publish-result'),
     tabs: {
       script: byId('tab-script'),
-      details: byId('tab-details'),
-      ai: byId('tab-ai')
+      details: byId('tab-details')
     },
     panels: {
       script: byId('panel-script'),
-      details: byId('panel-details'),
-      ai: byId('panel-ai')
+      details: byId('panel-details')
     },
     script: byId('video-script'),
     stats: byId('script-stats'),
@@ -68,18 +66,6 @@ export function createEditor({ api, confirm, form, toast, onChange, onBack, onOp
     uploadProgress: byId('upload-progress'),
     uploadProgressFill: byId('upload-progress-fill'),
     uploadProgressText: byId('upload-progress-text'),
-    aiProvider: byId('ai-provider'),
-    aiIdea: byId('ai-idea'),
-    aiInstructions: byId('ai-instructions'),
-    generate: byId('btn-generate'),
-    cancelAi: byId('btn-cancel-ai'),
-    aiStatus: byId('ai-status'),
-    aiResult: byId('ai-result'),
-    regenerate: byId('btn-regenerate'),
-    useScript: byId('btn-use-script'),
-    saveDraft: byId('btn-save-draft'),
-    favorite: byId('btn-favorite'),
-    draftList: byId('draft-list')
   }
 
   let current = null
@@ -88,8 +74,6 @@ export function createEditor({ api, confirm, form, toast, onChange, onBack, onOp
   let timer = 0
   let pending = false
   let saveChain = Promise.resolve()
-  let generating = null
-  let currentRequestId = null
   let getDataFn = null
   let busyUpload = false
   let tagsText = ''
@@ -429,219 +413,6 @@ export function createEditor({ api, confirm, form, toast, onChange, onBack, onOp
     })()
   })
 
-  // ------------------------------------------------------------ AI panel
-
-  function renderProviders() {
-    const data = getData()
-    const providers = data?.settings.aiProviders ?? []
-    const previous = els.aiProvider.value
-    els.aiProvider.replaceChildren()
-    for (const provider of providers) {
-      const option = document.createElement('option')
-      option.value = provider.id
-      option.textContent = `${provider.name}${provider.type === 'cli' ? ' (CLI)' : ` · ${provider.model || provider.type}`}`
-      els.aiProvider.append(option)
-    }
-    if (!providers.length) {
-      const option = document.createElement('option')
-      option.value = ''
-      option.textContent = 'No provider — add one in Settings → AI Providers'
-      els.aiProvider.append(option)
-    }
-    const preferred = data?.settings.defaultProviderId
-    if (previous && providers.some((provider) => provider.id === previous)) els.aiProvider.value = previous
-    else if (preferred && providers.some((provider) => provider.id === preferred)) els.aiProvider.value = preferred
-  }
-
-  function renderDrafts() {
-    const drafts = current?.aiDrafts ?? []
-    els.draftList.replaceChildren()
-    if (!drafts.length) {
-      const empty = document.createElement('p')
-      empty.className = 'muted small'
-      empty.textContent = 'No saved drafts yet.'
-      els.draftList.append(empty)
-      return
-    }
-    for (const draft of [...drafts].reverse()) {
-      const row = document.createElement('div')
-      row.className = 'draft'
-      const text = document.createElement('p')
-      text.className = 'draft__text'
-      text.textContent = draft.text.length > 240 ? `${draft.text.slice(0, 240)}…` : draft.text
-      const actions = document.createElement('div')
-      actions.className = 'row'
-      const useButton = document.createElement('button')
-      useButton.type = 'button'
-      useButton.className = 'btn btn--small'
-      useButton.textContent = 'Open in draft box'
-      useButton.addEventListener('click', () => {
-        els.aiResult.value = draft.text
-        showTab('ai')
-      })
-      const deleteButton = document.createElement('button')
-      deleteButton.type = 'button'
-      deleteButton.className = 'btn btn--small btn--danger'
-      deleteButton.textContent = 'Delete'
-      deleteButton.addEventListener('click', () => {
-        void (async () => {
-          if (!current) return
-          const next = (current.aiDrafts ?? []).filter((item) => item.id !== draft.id)
-          try {
-            const data = await api.data.mutate('video:update', { id: current.id, patch: { aiDrafts: next } })
-            current = data.videos.find((video) => video.id === current.id) ?? current
-            onChange(data)
-            renderDrafts()
-          } catch (error) {
-            toast(errorMessage(error))
-          }
-        })()
-      })
-      actions.append(useButton, deleteButton)
-      row.append(text, actions)
-      els.draftList.append(row)
-    }
-  }
-
-  function setAiBusy(busy) {
-    els.generate.disabled = busy
-    els.regenerate.disabled = busy
-    els.cancelAi.hidden = !busy
-  }
-
-  async function generate() {
-    if (generating || !current) return
-    const providerId = els.aiProvider.value
-    if (!providerId) {
-      els.aiStatus.textContent = 'Add an AI provider in Settings → AI Providers first.'
-      return
-    }
-    const idea = els.aiIdea.value.trim()
-    if (!idea) {
-      els.aiStatus.textContent = 'Type an idea or topic first.'
-      els.aiIdea.focus()
-      return
-    }
-    await flush()
-    const requestId = crypto.randomUUID()
-    currentRequestId = requestId
-    generating = requestId
-    setAiBusy(true)
-    els.aiStatus.textContent = 'Generating…'
-    try {
-      const result = await api.ai.generate({
-        requestId,
-        providerId,
-        videoId: current.id,
-        idea,
-        instructions: els.aiInstructions.value
-      })
-      if (generating !== requestId) return
-      els.aiResult.value = result.text
-      els.aiStatus.textContent = 'Draft ready. Edit it, then use it or save it.'
-    } catch (error) {
-      if (generating !== requestId && /cancelled/i.test(errorMessage(error))) return
-      els.aiStatus.textContent = errorMessage(error, 'Generation failed.')
-    } finally {
-      if (generating === requestId) {
-        generating = null
-        currentRequestId = null
-        setAiBusy(false)
-      }
-    }
-  }
-
-  els.generate.addEventListener('click', () => void generate())
-  els.regenerate.addEventListener('click', () => void generate())
-  els.cancelAi.addEventListener('click', () => {
-    if (currentRequestId) void api.ai.cancel(currentRequestId)
-  })
-
-  els.useScript.addEventListener('click', () => {
-    void (async () => {
-      if (!current) return
-      const text = els.aiResult.value.trim()
-      if (!text) {
-        els.aiStatus.textContent = 'There is no draft text to use.'
-        return
-      }
-      const ok = await confirm({
-        title: 'Use as reading script?',
-        message: 'This replaces the current Reading Script of this video.',
-        confirmLabel: 'Use draft'
-      })
-      if (!ok) return
-      els.script.value = text
-      updateStats()
-      await queueSave()
-      showTab('script')
-    })()
-  })
-
-  els.saveDraft.addEventListener('click', () => {
-    void (async () => {
-      if (!current) return
-      const text = els.aiResult.value.trim()
-      if (!text) {
-        els.aiStatus.textContent = 'There is no draft text to save.'
-        return
-      }
-      const draft = {
-        id: crypto.randomUUID(),
-        text,
-        providerId: els.aiProvider.value,
-        idea: els.aiIdea.value.trim(),
-        createdAt: new Date().toISOString()
-      }
-      const next = [...(current.aiDrafts ?? []), draft]
-      try {
-        const data = await api.data.mutate('video:update', { id: current.id, patch: { aiDrafts: next } })
-        current = data.videos.find((video) => video.id === current.id) ?? current
-        onChange(data)
-        renderDrafts()
-        els.aiStatus.textContent = 'Draft saved.'
-      } catch (error) {
-        els.aiStatus.textContent = errorMessage(error)
-      }
-    })()
-  })
-
-  els.favorite.addEventListener('click', () => {
-    void (async () => {
-      if (!current) return
-      const text = els.aiResult.value.trim()
-      if (!text) {
-        els.aiStatus.textContent = 'There is no draft text to favorite.'
-        return
-      }
-      const values = await form({
-        title: 'Favorite script',
-        message: 'Save this script to Liked Scripts.',
-        fields: [
-          {
-            name: 'title',
-            label: 'Title',
-            value: els.aiIdea.value.trim() || current.title,
-            required: true
-          }
-        ],
-        confirmLabel: 'Save'
-      })
-      if (!values) return
-      try {
-        const data = await api.data.mutate('liked:add', {
-          title: values.title.trim() || 'Untitled',
-          text,
-          channelId: current.channelId
-        })
-        onChange(data)
-        toast('Saved to Liked Scripts.')
-      } catch (error) {
-        els.aiStatus.textContent = errorMessage(error)
-      }
-    })()
-  })
-
   // -------------------------------------------------------------- upload
 
   function uploadError(message) {
@@ -777,12 +548,6 @@ export function createEditor({ api, confirm, form, toast, onChange, onBack, onOp
 
   function load(video, channelRecord, data) {
     cancelPendingSave()
-    if (generating) {
-      void api.ai.cancel(generating)
-      generating = null
-      currentRequestId = null
-      setAiBusy(false)
-    }
     current = video
     channel = channelRecord
     if (data) getDataFn = () => data
@@ -805,21 +570,15 @@ export function createEditor({ api, confirm, form, toast, onChange, onBack, onOp
     els.language.value = video.details.language
     els.playlist.value = video.details.playlistId
     els.kids.checked = video.details.madeForKids
-    els.aiResult.value = ''
-    els.aiStatus.textContent = ''
     els.uploadStatus.textContent = ''
     els.uploadStatus.classList.remove('is-error')
-    els.aiIdea.value = ''
-    els.aiInstructions.value = ''
     delete progress[video.id]
 
     setSaveStatus('')
     updateStats()
     updateCounters()
-    renderPublishResult(video)
+        renderPublishResult(video)
     renderUploadState(video)
-    renderProviders()
-    renderDrafts()
     refreshThumbFromDisk()
     renderVideoFile()
     showTab('script')
@@ -845,7 +604,6 @@ export function createEditor({ api, confirm, form, toast, onChange, onBack, onOp
   }
 
   function refreshOptions() {
-    renderProviders()
   }
 
   function setData(data) {
@@ -854,12 +612,10 @@ export function createEditor({ api, confirm, form, toast, onChange, onBack, onOp
     const updated = data.videos.find((video) => video.id === current.id)
     if (updated && current) {
       // Keep unsaved edits: only mirror fields that other pages change.
-      current.aiDrafts = updated.aiDrafts
-      const channelRecord = data.channels.find((item) => item.id === updated.channelId)
+            const channelRecord = data.channels.find((item) => item.id === updated.channelId)
       channel = channelRecord ?? channel
       els.channelName.textContent = channel ? `Channel: ${channel.name}` : ''
     }
-    renderProviders()
   }
 
   function focusTitle() {

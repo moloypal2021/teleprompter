@@ -22,7 +22,11 @@ const api = {
   },
   data: {
     get: () => ipcRenderer.invoke(CHANNELS.DATA_GET),
-    mutate: (action, payload) => ipcRenderer.invoke(CHANNELS.DATA_MUTATE, action, payload)
+    mutate: (action, payload) => ipcRenderer.invoke(CHANNELS.DATA_MUTATE, action, payload),
+    export: () => ipcRenderer.invoke(CHANNELS.DATA_EXPORT),
+    import: () => ipcRenderer.invoke(CHANNELS.DATA_IMPORT),
+    importApply: (token, mode) => ipcRenderer.invoke(CHANNELS.DATA_IMPORT_APPLY, { token, mode }),
+    example: () => ipcRenderer.invoke(CHANNELS.DATA_EXAMPLE)
   },
   settings: {
     get: () => ipcRenderer.invoke(CHANNELS.SETTINGS_GET),
@@ -35,11 +39,6 @@ const api = {
     pickBackup: () => ipcRenderer.invoke(CHANNELS.FILES_PICK_BACKUP),
     readImage: (path) => ipcRenderer.invoke(CHANNELS.FILES_READ_IMAGE, path),
     check: (path) => ipcRenderer.invoke(CHANNELS.FILES_CHECK, path)
-  },
-  ai: {
-    generate: (payload) => ipcRenderer.invoke(CHANNELS.AI_GENERATE, payload),
-    cancel: (requestId) => ipcRenderer.invoke(CHANNELS.AI_CANCEL, requestId),
-    test: (provider) => ipcRenderer.invoke(CHANNELS.AI_TEST, provider)
   },
   youtube: {
     connect: (channelId) => ipcRenderer.invoke(CHANNELS.YT_CONNECT, channelId),

@@ -156,7 +156,6 @@
             <div class="tabs" role="tablist">
               <button id="tab-script" class="tab is-active" type="button" role="tab">Reading Script</button>
               <button id="tab-details" class="tab" type="button" role="tab">Details</button>
-              <button id="tab-ai" class="tab" type="button" role="tab">AI Draft</button>
             </div>
 
             <div id="panel-script" class="panel panel--script">
@@ -241,37 +240,6 @@
                 </div>
               </div>
             </div>
-
-            <div id="panel-ai" class="panel panel--ai" hidden>
-              <div class="form-grid">
-                <label class="field">
-                  <span class="field__label">Provider</span>
-                  <select id="ai-provider" class="select"></select>
-                </label>
-                <label class="field field--wide">
-                  <span class="field__label">Idea or topic</span>
-                  <input id="ai-idea" class="input" type="text" placeholder="What should the script be about?" />
-                </label>
-                <label class="field field--wide">
-                  <span class="field__label">Extra instructions (optional)</span>
-                  <input id="ai-instructions" class="input" type="text" placeholder="Tone, length, points to include…" />
-                </label>
-              </div>
-              <div class="row">
-                <button id="btn-generate" class="btn btn--primary" type="button">Generate</button>
-                <button id="btn-cancel-ai" class="btn" type="button" hidden>Cancel</button>
-                <span id="ai-status" class="muted"></span>
-              </div>
-              <textarea id="ai-result" class="editor__textarea ai-result" placeholder="The generated draft shows here. You can edit it." spellcheck="false" aria-label="AI draft"></textarea>
-              <div class="row">
-                <button id="btn-regenerate" class="btn" type="button">Regenerate</button>
-                <button id="btn-use-script" class="btn btn--primary" type="button">Use as Reading Script</button>
-                <button id="btn-save-draft" class="btn" type="button">Save as Draft</button>
-                <button id="btn-favorite" class="btn" type="button">Favorite</button>
-              </div>
-              <p class="card__title card__title--spaced">Saved drafts</p>
-              <div id="draft-list" class="draft-list"></div>
-            </div>
           </section>
 
           <section id="liked-view" class="page page--scroll" aria-label="Liked scripts" hidden>
@@ -324,10 +292,16 @@
             </section>
 
             <section class="settings-section">
-              <h2 class="settings-section__title">AI Providers</h2>
-              <div id="provider-list" class="cards"></div>
-              <p id="provider-empty" class="muted" hidden>No providers yet. Add a Gemini API, an OpenAI-compatible API, or a CLI agent.</p>
-              <div class="row"><button id="btn-add-provider" class="btn btn--primary" type="button">Add provider</button></div>
+              <h2 class="settings-section__title">Data import / export</h2>
+              <div class="settings-block">
+                <p class="muted small">Export your data as JSON, or download an example file, give it to any AI model, then import the result.</p>
+                <div class="row">
+                  <button id="btn-data-export" class="btn btn--primary" type="button">Export data</button>
+                  <button id="btn-data-example" class="btn" type="button">Download example file</button>
+                  <button id="btn-data-import" class="btn" type="button">Import data</button>
+                </div>
+                <p id="data-status" class="muted small"></p>
+              </div>
             </section>
 
             <section class="settings-section">
@@ -477,32 +451,6 @@
             <button id="restore-dialog-replace" class="btn btn--danger-solid" type="button">Replace local data</button>
           </div>
         </div>
-      </div>
-
-      <div id="provider-dialog" class="modal" role="dialog" aria-modal="true" aria-labelledby="provider-title" hidden>
-        <form id="provider-box" class="modal__box modal__box--form" novalidate>
-          <p id="provider-title" class="modal__title">AI provider</p>
-          <div class="form-fields">
-            <label class="field"><span class="field__label">Type</span>
-              <select id="prov-type" class="select">
-                <option value="gemini">Gemini API</option>
-                <option value="openai">OpenAI-compatible API</option>
-                <option value="cli">CLI agent</option>
-              </select>
-            </label>
-            <label class="field"><span class="field__label">Name</span><input id="prov-name" class="input" type="text" maxlength="80" /></label>
-            <label class="field" data-prov="api"><span class="field__label">Model</span><input id="prov-model" class="input" type="text" spellcheck="false" /></label>
-            <label class="field" data-prov="openai"><span class="field__label">Base URL</span><input id="prov-baseurl" class="input" type="text" spellcheck="false" placeholder="https://api.openai.com/v1" /></label>
-            <label class="field" data-prov="api"><span class="field__label">API key <span id="prov-key-hint" class="muted small"></span></span><input id="prov-key" class="input" type="password" autocomplete="off" /></label>
-            <label class="field" data-prov="cli"><span class="field__label">Command template ({prompt} placeholder)</span><input id="prov-command" class="input" type="text" spellcheck="false" placeholder="gemini -p {prompt}" /></label>
-            <label class="check"><input id="prov-default" type="checkbox" /><span>Use as default provider</span></label>
-          </div>
-          <p id="prov-error" class="form-error" role="alert"></p>
-          <div class="modal__actions">
-            <button id="prov-cancel" class="btn" type="button">Cancel</button>
-            <button id="prov-save" class="btn btn--primary" type="submit">Save</button>
-          </div>
-        </form>
       </div>
 
       <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
